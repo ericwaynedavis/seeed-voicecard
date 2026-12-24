@@ -1,0 +1,49 @@
+name: Pi 5 voicecard compatibility
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    name: Airfield verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Validate the original WM8960 HAT overlay
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc
+          bash -n install-2mic.sh
+          bash -n install_arm64.sh
+          dtc -@ -I dts -O dtb -o "$RUNNER_TEMP/hat.dtbo" seeed-2mic-voicecard-pi5-overlay.dts
+          test "$(fdtget "$RUNNER_TEMP/hat.dtbo" /fragment@2/__overlay__/codec@1a compatible)" = wlf,wm8960
+          fdtget "$RUNNER_TEMP/hat.dtbo" /__fixups__ i2s_clk_producer
+      - name: Fetch pinned Raspberry Pi Linux 6.18 sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: raspberrypi/linux
+          ref: ba32401d1a428be5a16e4900d03ec8334f8e5a42
+          path: kernel
+          persist-credentials: false
+      - name: Compile all driver objects for Pi 5 without installing modules
+        env:
+          ARCH: arm64
+          CROSS_COMPILE: aarch64-linux-gnu-
+        run: |
+          make -C kernel bcm2712_defconfig
+          make -C kernel -j2 modules_prepare
+          make -C kernel M="$PWD" -j2 wm8960.o ac101.o ac108.o seeed-voicecard.o
+          for obj in wm8960.o ac101.o ac108.o seeed-voicecard.o; do
+            readelf -h "$obj" | grep -q 'Machine:.*AArch64'
+          done

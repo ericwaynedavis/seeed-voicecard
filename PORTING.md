@@ -76,3 +76,7 @@ and license headers. Further changes adapt clock-provider constants, mixer
 control initialization, and card/link naming for 6.18. Naming behavior was
 checked against the Raspberry Pi Linux `rpi-6.18.y` simple-card utilities.
 The original project GPL license remains in LICENSE.
+
+## Required CI
+
+Airfield verification compiles the four driver objects against the pinned Raspberry Pi Linux 6.18 bcm2712 configuration and checks the Pi 5 overlay. Review the kernel pin when the image kernel changes. Linking with matching Module.symvers, loading and physical audio acceptance remain separate hardware checks.
